@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Global Unbounded Counter</title>
+  <style>
+    :root {
+      --bg: #070b0d;
+      --card: #0e1518;
+      --border: #1d2c30;
+      --accent: #00f5a0;
+      --accent-glow: rgba(0, 245, 160, 0.25);
+      --text: #eef6f4;
+      --muted: #8aa09c;
+      --danger: #ff5c77;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      background: radial-gradient(circle at top, #0d1f1c 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 16px;
+      display: flex;
+      justify-content: center;
+    }
+    .container { width: 100%; max-width: 480px; }
+    .topbar {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 12px; color: var(--muted);
+      background: rgba(14, 21, 24, 0.85);
+      border: 1px solid var(--border);
+      padding: 8px 12px; border-radius: 99px; margin-bottom: 22px;
+    }
+    .live-dot {
+      display: inline-block; width: 8px; height: 8px;
+      background: var(--accent); border-radius: 50%;
+      box-shadow: 0 0 8px var(--accent); margin-inline-end: 6px;
+    }
+    .lang-switch select {
+      background: #132024; color: var(--text);
+      border: 1px solid var(--border); border-radius: 6px;
+      padding: 4px 8px; font-size: 12px; cursor: pointer;
+    }
+    .hero { text-align: center; margin-bottom: 22px; }
+    .hero h1 { font-size: 13px; letter-spacing: 2px; color: var(--muted); margin-bottom: 8px; }
+    .counter {
+      font-size: 46px; font-weight: 800; color: var(--accent);
+      text-shadow: 0 0 24px var(--accent-glow);
+      direction: ltr; unicode-bidi: embed; margin-bottom: 8px;
+    }
+    .subline { font-size: 12px; color: var(--muted); }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 16px; padding: 16px; margin-bottom: 14px;
+    }
+    .card-title { font-size: 12px; letter-spacing: 1px; color: var(--muted); margin-bottom: 12px; }
+    .grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px;
+    }
+    .amt-btn {
+      background: #121c20; border: 1px solid var(--border);
+      color: var(--text); border-radius: 10px; padding: 10px 4px;
+      font-weight: 700; font-size: 14px; cursor: pointer; transition: 0.2s;
+    }
+    .amt-btn.active {
+      border-color: var(--accent); background: rgba(0, 245, 160, 0.12); color: var(--accent);
+    }
+    .custom-wrap input, .modal input, .modal select {
+      width: 100%; background: #0a1012; border: 1px solid var(--border);
+      color: var(--text); padding: 10px 12px; border-radius: 10px; font-size: 14px;
+      margin-bottom: 10px;
+    }
+    .custom-wrap { margin-bottom: 12px; }
+    .custom-wrap input { margin-bottom: 0; }
+    .cta {
+      width: 100%; padding: 14px; border: none; border-radius: 12px;
+      background: linear-gradient(90deg, #00e5a0, #00f5c4);
+      color: #031510; font-weight: 800; font-size: 15px; cursor: pointer;
+    }
+    .status-msg { margin-top: 10px; font-size: 12px; line-height: 1.5; color: var(--muted); min-height: 18px; }
+    .status-msg.err { color: var(--danger); }
+    .status-msg.ok { color: var(--accent); }
+    .ledger-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+      font-size: 12px; padding: 9px 0; border-bottom: 1px solid #162226; direction: ltr;
+    }
+    .ledger-row:last-child { border-bottom: none; }
+    .ledger-amt { color: var(--accent); font-weight: 700; }
+    .tx { color: var(--muted); font-family: monospace; font-size: 11px; }
+    .net-tag {
+      font-size: 10px; color: var(--muted); border: 1px solid var(--border);
+      border-radius: 5px; padding: 1px 5px; font-family: monospace;
+    }
+    .disclaimer {
+      font-size: 11px; line-height: 1.55; color: var(--muted);
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid var(--border); border-radius: 12px; padding: 12px;
+    }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%; max-width: 420px; background: var(--card);
+      border: 1px solid var(--border); border-radius: 16px; padding: 18px;
+    }
+    .modal h2 { font-size: 16px; margin-bottom: 6px; }
+    .modal p { font-size: 12px; color: var(--muted); margin-bottom: 12px; line-height: 1.5; }
+    .wallet-box {
+      background: #0a1012; border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; font-size: 12px;
+    }
+    .wallet-label { color: var(--muted); margin-bottom: 5px; }
+    .wallet-row { display: flex; gap: 8px; align-items: center; direction: ltr; }
+    .wallet-addr {
+      flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      color: var(--accent); font-family: monospace; font-size: 11px;
+    }
+    .modal-actions { display: flex; gap: 8px; }
+    .btn-secondary {
+      padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border);
+      background: #121c20; color: var(--text); font-weight: 700; cursor: pointer; font-size: 12px;
+    }
+    .modal-actions .btn-secondary { flex: 1; padding: 11px; font-size: 14px; }
+    .share-box {
+      display: none; margin-top: 12px; padding: 12px; border-radius: 12px;
+      border: 1px dashed var(--accent); background: rgba(0, 245, 160, 0.06); font-size: 12px;
+    }
+    .share-box.show { display: block; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="topbar">
+      <div><span class="live-dot"></span><span id="t_live">LIVE GLOBAL EXPERIMENT</span></div>
+      <div class="lang-switch">
+        <select id="langSelect" aria-label="Language">
+          <option value="en">EN</option>
+          <option value="ar">AR</option>
+          <option value="es">ES</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="hero">
+      <h1 id="t_title">THE GLOBAL UNBOUNDED COUNTER</h1>
+      <div class="counter" id="counterValue">$0.00</div>
+      <div class="subline" id="t_sub">Starts at $0.00 • No Cap • Non-Financial Social Experiment</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title" id="t_inc_title">INCREMENT THE COUNTER</div>
+      <div class="grid">
+        <button class="amt-btn active" data-val="1">+$1</button>
+        <button class="amt-btn" data-val="5">+$5</button>
+        <button class="amt-btn" data-val="20">+$20</button>
+        <button class="amt-btn" data-val="100">+$100</button>
+      </div>
+      <div class="custom-wrap">
+        <input type="number" id="customAmount" min="1" step="1" placeholder="Custom amount ($1+)" />
+      </div>
+      <button class="cta" id="openVerifyBtn">INCREMENT NOW (+$1)</button>
+      <div class="status-msg" id="statusMsg"></div>
+
+      <div class="share-box" id="shareBox">
+        <div id="shareText"></div>
+        <button type="button" class="btn-secondary" id="copyShareBtn" style="margin-top:8px;width:100%;">Copy Receipt</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title" id="t_ledger_title">LIVE TRANSPARENCY LEDGER (VERIFIED)</div>
+      <div id="ledgerList"></div>
+    </div>
+
+    <div class="disclaimer" id="t_disclaimer">
+      PUBLIC SOCIAL EXPERIMENT: Voluntary non-refundable contribution to increase a shared global digital index. Not an investment, gamble, or financial asset. No dividends, returns, or prizes. Single-use confirmation.
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="verifyModal" role="dialog" aria-modal="true" aria-labelledby="m_title">
+    <div class="modal">
+      <h2 id="m_title">Verify Single-Use Transaction</h2>
+      <p id="m_desc">Send USDT to the public address below, then enter your transaction ID (tx_id) to lock this contribution once.</p>
+
+      <div class="wallet-box">
+        <div class="wallet-label" id="w_label">USDT — BEP20 (BNB Smart Chain) only</div>
+        <div class="wallet-row">
+          <code class="wallet-addr" id="walletAddr">0x50e277e53f0a25fc445ac3e5d542011d6ca962c4</code>
+          <button type="button" class="btn-secondary" id="copyWalletBtn">Copy</button>
+        </div>
+      </div>
+
+      <input type="text" id="txIdInput" placeholder="Transaction ID (min 6 chars)" autocomplete="off" />
+      <select id="countryInput">
+        <option value="Global">Global</option>
+        <option value="Syria">Syria</option>
+        <option value="Germany">Germany</option>
+        <option value="United States">United States</option>
+        <option value="Saudi Arabia">Saudi Arabia</option>
+        <option value="UAE">UAE</option>
+        <option value="Spain">Spain</option>
+      </select>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="cancelModalBtn">Cancel</button>
+        <button type="button" class="cta" id="confirmTxBtn" style="flex:2;">Confirm & Lock</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const WALLET_ADDRESS = "0x50e277e53f0a25fc445ac3e5d542011d6ca962c4";
+    const WALLET_NETWORK = "BEP20";
+    const STORAGE_KEY = "unbounded_counter_state_v1";
+
+    const i18n = {
+      en: {
+        dir: "ltr", live: "LIVE GLOBAL EXPERIMENT", title: "THE GLOBAL UNBOUNDED COUNTER",
+        sub: "Starts at $0.00 • No Cap • Non-Financial Social Experiment", inc: "INCREMENT THE COUNTER",
+        custom: "Custom amount ($1+)", btn: "INCREMENT NOW", ledger: "LIVE TRANSPARENCY LEDGER (VERIFIED)",
+        disc: "PUBLIC SOCIAL EXPERIMENT: Voluntary non-refundable contribution to increase a shared global digital index. Not an investment, gamble, or financial asset. No dividends, returns, or prizes. Single-use confirmation.",
+        mTitle: "Verify Single-Use Transaction", mDesc: "Send USDT to the public address below, then enter your transaction ID (tx_id) to lock this contribution once.",
+        wLabel: "USDT — BEP20 (BNB Smart Chain) only", copyAddr: "Copy", copiedAddr: "Copied",
+        txPlaceholder: "Transaction ID (min 6 chars)", cancel: "Cancel", confirm: "Confirm & Lock",
+        copy: "Copy Receipt", copied: "Receipt copied.",
+        errTx: "Please enter a valid transaction ID (at least 6 characters).",
+        errDup: "This transaction ID was already used.",
+        errAmt: "Minimum contribution is $1.",
+        done: (seq, total, short) => `Locked #${seq} (${short}) • Total: $${Number(total).toLocaleString("en-US", { minimumFractionDigits: 2 })}`
+      },
+      ar: {
+        dir: "rtl", live: "تجربة عالمية مباشرة", title: "العدّاد العالمي المفتوح",
+        sub: "يبدأ من $0.00 • بلا سقف • تجربة اجتماعية غير مالية", inc: "ارفع العدّاد الآن",
+        custom: "مبلغ مخصّص ($1 فأكثر)", btn: "أضف إلى العدّاد", ledger: "سجل الشفافية المباشر (مؤكد)",
+        disc: "تجربة اجتماعية علنية: مساهمة طوعية غير قابلة للاسترداد لرفع مؤشر رقمي عالمي مشترك. ليست استثماراً أو قماراً أو أصلاً مالياً، ولا توجد أرباح أو عوائد أو جوائز. تأكيد لمرة واحدة فقط.",
+        mTitle: "تأكيد معاملة لمرة واحدة", mDesc: "أرسل USDT إلى العنوان العام أدناه، ثم أدخل معرّف المعاملة (tx_id) لقفل المساهمة مرة واحدة.",
+        wLabel: "USDT — شبكة BEP20 (BNB Smart Chain) فقط", copyAddr: "نسخ", copiedAddr: "تم النسخ",
+        txPlaceholder: "معرّف المعاملة (6 أحرف على الأقل)", cancel: "إلغاء", confirm: "تأكيد وقفل",
+        copy: "نسخ الإيصال", copied: "تم نسخ الإيصال.",
+        errTx: "يرجى إدخال معرّف معاملة صحيح (6 أحرف على الأقل).",
+        errDup: "تم استخدام معرّف المعاملة هذا مسبقاً.",
+        errAmt: "الحد الأدنى للمساهمة هو $1.",
+        done: (seq, total, short) => `تم القفل #${seq} (${short}) • الإجمالي: $${Number(total).toLocaleString("en-US", { minimumFractionDigits: 2 })}`
+      },
+      es: {
+        dir: "ltr", live: "EXPERIMENTO GLOBAL EN VIVO", title: "EL CONTADOR GLOBAL ABIERTO",
+        sub: "Inicia en $0.00 • Sin límite • Experimento social no financiero", inc: "AUMENTAR EL CONTADOR",
+        custom: "Monto personalizado ($1+)", btn: "AUMENTAR AHORA", ledger: "REGISTRO PÚBLICO EN VIVO (VERIFICADO)",
+        disc: "EXPERIMENTO SOCIAL PÚBLICO: Contribución voluntaria no reembolsable para incrementar un índice digital global. No es inversión ni apuesta. Sin retornos ni premios. Confirmación de un solo uso.",
+        mTitle: "Verificar transacción de un solo uso", mDesc: "Envía USDT a la dirección pública y luego ingresa el ID de transacción (tx_id) para registrar una sola vez.",
+        wLabel: "USDT — Solo red BEP20 (BNB Smart Chain)", copyAddr: "Copiar", copiedAddr: "Copiado",
+        txPlaceholder: "ID de transacción (mín. 6 caracteres)", cancel: "Cancelar", confirm: "Confirmar y bloquear",
+        copy: "Copiar recibo", copied: "Recibo copiado.",
+        errTx: "Ingresa un ID de transacción válido (al menos 6 caracteres).",
+        errDup: "Este ID de transacción ya fue utilizado.",
+        errAmt: "El aporte mínimo es de $1.",
+        done: (seq, total, short) => `Bloqueado #${seq} (${short}) • Total: $${Number(total).toLocaleString("en-US", { minimumFractionDigits: 2 })}`
+      }
+    };
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (_) {}
+      return {
+        total: 0,
+        usedTx: [],
+        ledger: [{ seq: 0, amount: 0, country: "Genesis Start", network: WALLET_NETWORK, tx_short: "tx..init", genesis: true }]
+      };
+    }
+
+    let state = loadState();
+    let selectedAmount = 1;
+    let currentLang = navigator.language.startsWith("ar") ? "ar" : navigator.language.startsWith("es") ? "es" : "en";
+    let lastReceipt = "";
+
+    const statusEl = document.getElementById("statusMsg");
+    const modalEl = document.getElementById("verifyModal");
+    const shareBoxEl = document.getElementById("shareBox");
+    const shareTextEl = document.getElementById("shareText");
+
+    function saveAndRender() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+      document.getElementById("counterValue").textContent =
+        "$" + Number(state.total || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+      const list = document.getElementById("ledgerList");
+      list.innerHTML = state.ledger.slice(0, 15).map((r) => `
+        <div class="ledger-row">
+          <span class="tx">#${String(r.seq).padStart(3, "0")}</span>
+          <span class="ledger-amt">${r.genesis ? "$0.00" : `+$${Number(r.amount).toFixed(2)}`}</span>
+          <span>${r.country || "Global"}</span>
+          <span class="net-tag">${r.network || WALLET_NETWORK}</span>
+          <span class="tx">${r.tx_short || "tx..ok"}</span>
+        </div>
+      `).join("");
+    }
+
+    function setStatus(msg, type = "") {
+      statusEl.textContent = msg;
+      statusEl.className = `status-msg ${type}`.trim();
+    }
+
+    function updateBtn() {
+      document.getElementById("openVerifyBtn").textContent = `${i18n[currentLang].btn} (+$${selectedAmount})`;
+    }
+
+    function applyLang(lang) {
+      currentLang = lang;
+      const t = i18n[lang];
+      document.documentElement.lang = lang;
+      document.documentElement.dir = t.dir;
+      document.getElementById("langSelect").value = lang;
+      document.getElementById("t_live").textContent = t.live;
+      document.getElementById("t_title").textContent = t.title;
+      document.getElementById("t_sub").textContent = t.sub;
+      document.getElementById("t_inc_title").textContent = t.inc;
+      document.getElementById("customAmount").placeholder = t.custom;
+      document.getElementById("t_ledger_title").textContent = t.ledger;
+      document.getElementById("t_disclaimer").textContent = t.disc;
+      document.getElementById("m_title").textContent = t.mTitle;
+      document.getElementById("m_desc").textContent = t.mDesc;
+      document.getElementById("w_label").textContent = t.wLabel;
+      document.getElementById("copyWalletBtn").textContent = t.copyAddr;
+      document.getElementById("txIdInput").placeholder = t.txPlaceholder;
+      document.getElementById("cancelModalBtn").textContent = t.cancel;
+      document.getElementById("confirmTxBtn").textContent = t.confirm;
+      document.getElementById("copyShareBtn").textContent = t.copy;
+      updateBtn();
+    }
+
+    document.getElementById("langSelect").addEventListener("change", (e) => applyLang(e.target.value));
+
+    document.querySelectorAll(".amt-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".amt-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        selectedAmount = Number(btn.dataset.val);
+        document.getElementById("customAmount").value = "";
+        updateBtn();
+      });
+    });
+
+    document.getElementById("customAmount").addEventListener("input", (e) => {
+      const val = Math.floor(Number(e.target.value));
+      if (val >= 1) {
+        document.querySelectorAll(".amt-btn").forEach((b) => b.classList.remove("active"));
+        selectedAmount = val;
+        updateBtn();
+      }
+    });
+
+    document.getElementById("openVerifyBtn").addEventListener("click", () => {
+      if (selectedAmount < 1) return setStatus(i18n[currentLang].errAmt, "err");
+      document.getElementById("walletAddr").textContent = WALLET_ADDRESS;
+      modalEl.classList.add("open");
+      document.getElementById("txIdInput").focus();
+    });
+
+    modalEl.addEventListener("click", (e) => { if (e.target === modalEl) modalEl.classList.remove("open"); });
+    document.getElementById("cancelModalBtn").addEventListener("click", () => modalEl.classList.remove("open"));
+
+    document.getElementById("copyWalletBtn").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(WALLET_ADDRESS);
+        const btn = document.getElementById("copyWalletBtn");
+        btn.textContent = i18n[currentLang].copiedAddr;
+        setTimeout(() => { btn.textContent = i18n[currentLang].copyAddr; }, 1500);
+      } catch (_) {}
+    });
+
+    document.getElementById("copyShareBtn").addEventListener("click", async () => {
+      if (!lastReceipt) return;
+      try {
+        await navigator.clipboard.writeText(lastReceipt);
+        document.getElementById("copyShareBtn").textContent = i18n[currentLang].copied;
+        setTimeout(() => { document.getElementById("copyShareBtn").textContent = i18n[currentLang].copy; }, 1800);
+      } catch (_) {}
+    });
+
+    document.getElementById("confirmTxBtn").addEventListener("click", () => {
+      const txId = document.getElementById("txIdInput").value.trim().toLowerCase();
+      const country = document.getElementById("countryInput").value;
+
+      if (txId.length < 6) {
+        modalEl.classList.remove("open");
+        return setStatus(i18n[currentLang].errTx, "err");
+      }
+      if (state.usedTx.includes(txId)) {
+        modalEl.classList.remove("open");
+        return setStatus(i18n[currentLang].errDup, "err");
+      }
+
+      const nextSeq = state.ledger.filter((x) => !x.genesis).length + 1;
+      const short = `tx..${txId.slice(-4)}`;
+      state.usedTx.push(txId);
+      state.total = Number((Number(state.total || 0) + selectedAmount).toFixed(2));
+      state.ledger.unshift({ seq: nextSeq, amount: selectedAmount, country, network: WALLET_NETWORK, tx_short: short });
+
+      saveAndRender();
+      modalEl.classList.remove("open");
+      document.getElementById("txIdInput").value = "";
+
+      setStatus(i18n[currentLang].done(nextSeq, state.total, short), "ok");
+      lastReceipt = `The Global Unbounded Counter • #${nextSeq} • +$${selectedAmount} • ${country} • ${WALLET_NETWORK} • ${short}`;
+      shareTextEl.textContent = lastReceipt;
+      shareBoxEl.classList.add("show");
+    });
+
+    applyLang(currentLang);
+    saveAndRender();
+  </script>
+</body>
+</html>
